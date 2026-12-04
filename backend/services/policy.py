@@ -90,12 +90,21 @@ def can_screen_adulteration(moisture_status: str | None) -> tuple[bool, str]:
     return True, "可开掺假筛查"
 
 
-def can_open_fill(adul_status: str | None, comb_ok: bool, moisture_ok: bool, screen_ok: bool) -> tuple[bool, str]:
-    if adul_status in (None, "未清", "可疑"):
-        return False, "掺假未清禁立灌装批"
+def can_open_fill(
+    adul_status: str | None,
+    comb_ok: bool,
+    moisture_ok: bool,
+    screen_ok: bool,
+    cleared: bool = False,
+) -> tuple[bool, str]:
+    """灌装门。cleared 来自掺假已清账册——未捺账册的“已清”不算数。"""
+    if not cleared:
+        return False, f"掺假{adul_status or '未清'}禁立灌装批"
+    if adul_status != "已清":
+        return False, f"掺假{adul_status or '未清'}禁立灌装批"
     if not (comb_ok and moisture_ok and screen_ok):
         return False, "巢脾/水分/掺假三项未齐禁灌装"
-    return True, "可立灌装批"
+    return True, "掺假已清，可立灌装批"
 
 
 def can_seal_label(fill_status: str | None, adul_status: str | None, label_status: str | None) -> tuple[bool, str]:

@@ -4,7 +4,7 @@
   const title = "灌装批";
   async function refresh() {
     const rows = await WX.get(api);
-    WX.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "status", "note"]);
+    WX.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "fill_no", "shift_no", "status", "gate", "note"]);
     const sum = await WX.get(api + "/summary");
     document.getElementById("summary-box").textContent = JSON.stringify(sum, null, 2);
   }

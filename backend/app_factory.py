@@ -39,35 +39,30 @@ def create_app():
         config.add_route("page_labels", "/labels.html")
         config.add_route("api_list_hives", "/api/hives")
         config.add_route("api_sum_hives", "/api/hives/summary")
-        config.add_route("api_create_hives", "/api/hives")
         config.add_route("api_status_hives", "/api/hives/{item_id}/status")
         config.add_route("api_list_harvests", "/api/harvests")
         config.add_route("api_sum_harvests", "/api/harvests/summary")
-        config.add_route("api_create_harvests", "/api/harvests")
         config.add_route("api_status_harvests", "/api/harvests/{item_id}/status")
         config.add_route("api_list_combs", "/api/combs")
         config.add_route("api_sum_combs", "/api/combs/summary")
-        config.add_route("api_create_combs", "/api/combs")
         config.add_route("api_status_combs", "/api/combs/{item_id}/status")
         config.add_route("api_list_extracts", "/api/extracts")
         config.add_route("api_sum_extracts", "/api/extracts/summary")
-        config.add_route("api_create_extracts", "/api/extracts")
         config.add_route("api_status_extracts", "/api/extracts/{item_id}/status")
         config.add_route("api_list_moistures", "/api/moistures")
         config.add_route("api_sum_moistures", "/api/moistures/summary")
-        config.add_route("api_create_moistures", "/api/moistures")
         config.add_route("api_status_moistures", "/api/moistures/{item_id}/status")
         config.add_route("api_list_adulterations", "/api/adulterations")
         config.add_route("api_sum_adulterations", "/api/adulterations/summary")
-        config.add_route("api_create_adulterations", "/api/adulterations")
         config.add_route("api_status_adulterations", "/api/adulterations/{item_id}/status")
+        config.add_route("api_clear_ledger_adulterations", "/api/adulterations/clear-ledger")
+        config.add_route("api_screen_detail_adulterations", "/api/adulterations/detail")
         config.add_route("api_list_fills", "/api/fills")
         config.add_route("api_sum_fills", "/api/fills/summary")
-        config.add_route("api_create_fills", "/api/fills")
         config.add_route("api_status_fills", "/api/fills/{item_id}/status")
+        config.add_route("api_gate_fills", "/api/fills/gate")
         config.add_route("api_list_labels", "/api/labels")
         config.add_route("api_sum_labels", "/api/labels/summary")
-        config.add_route("api_create_labels", "/api/labels")
         config.add_route("api_status_labels", "/api/labels/{item_id}/status")
         config.add_static_view("static", path=str(FRONTEND), cache_max_age=3600)
         config.add_renderer("json", JSON(ensure_ascii=False))
@@ -143,7 +138,7 @@ def create_app():
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
-        config.add_view(_create_hives, route_name="api_create_hives", request_method="POST", renderer="json")
+        config.add_view(_create_hives, route_name="api_list_hives", request_method="POST", renderer="json")
 
         def _status_hives(request):
             u = require_write(request)
@@ -180,7 +175,7 @@ def create_app():
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
-        config.add_view(_create_harvests, route_name="api_create_harvests", request_method="POST", renderer="json")
+        config.add_view(_create_harvests, route_name="api_list_harvests", request_method="POST", renderer="json")
 
         def _status_harvests(request):
             u = require_write(request)
@@ -217,7 +212,7 @@ def create_app():
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
-        config.add_view(_create_combs, route_name="api_create_combs", request_method="POST", renderer="json")
+        config.add_view(_create_combs, route_name="api_list_combs", request_method="POST", renderer="json")
 
         def _status_combs(request):
             u = require_write(request)
@@ -254,7 +249,7 @@ def create_app():
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
-        config.add_view(_create_extracts, route_name="api_create_extracts", request_method="POST", renderer="json")
+        config.add_view(_create_extracts, route_name="api_list_extracts", request_method="POST", renderer="json")
 
         def _status_extracts(request):
             u = require_write(request)
@@ -291,7 +286,7 @@ def create_app():
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
-        config.add_view(_create_moistures, route_name="api_create_moistures", request_method="POST", renderer="json")
+        config.add_view(_create_moistures, route_name="api_list_moistures", request_method="POST", renderer="json")
 
         def _status_moistures(request):
             u = require_write(request)
@@ -328,7 +323,7 @@ def create_app():
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
-        config.add_view(_create_adulterations, route_name="api_create_adulterations", request_method="POST", renderer="json")
+        config.add_view(_create_adulterations, route_name="api_list_adulterations", request_method="POST", renderer="json")
 
         def _status_adulterations(request):
             u = require_write(request)
@@ -342,6 +337,18 @@ def create_app():
                 return {"error": str(e)}
             return {"item": item}
         config.add_view(_status_adulterations, route_name="api_status_adulterations", request_method="POST", renderer="json")
+
+        def _clear_ledger_adulterations(request):
+            require_login(request)
+            from services import adulteration_svc as svc
+            return {"items": svc.cleared_entries(), "total": len(svc.cleared_entries())}
+        config.add_view(_clear_ledger_adulterations, route_name="api_clear_ledger_adulterations", request_method="GET", renderer="json")
+
+        def _detail_adulterations(request):
+            require_login(request)
+            from services import adulteration_svc as svc
+            return svc.screen_vs_ledger(request.params.get("shift_no") or "")
+        config.add_view(_detail_adulterations, route_name="api_screen_detail_adulterations", request_method="GET", renderer="json")
 
         def _list_fills(request):
             require_login(request)
@@ -365,7 +372,7 @@ def create_app():
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
-        config.add_view(_create_fills, route_name="api_create_fills", request_method="POST", renderer="json")
+        config.add_view(_create_fills, route_name="api_list_fills", request_method="POST", renderer="json")
 
         def _status_fills(request):
             u = require_write(request)
@@ -379,6 +386,13 @@ def create_app():
                 return {"error": str(e)}
             return {"item": item}
         config.add_view(_status_fills, route_name="api_status_fills", request_method="POST", renderer="json")
+
+        def _gate_fills(request):
+            require_login(request)
+            from services import fill_svc as svc
+            shift_no = request.params.get("shift_no") or ""
+            return svc.gate_banner(shift_no)
+        config.add_view(_gate_fills, route_name="api_gate_fills", request_method="GET", renderer="json")
 
         def _list_labels(request):
             require_login(request)
@@ -402,7 +416,7 @@ def create_app():
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
-        config.add_view(_create_labels, route_name="api_create_labels", request_method="POST", renderer="json")
+        config.add_view(_create_labels, route_name="api_list_labels", request_method="POST", renderer="json")
 
         def _status_labels(request):
             u = require_write(request)

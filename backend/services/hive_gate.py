@@ -3,6 +3,7 @@
 from __future__ import annotations
 from typing import Any
 from db import connect
+from services.adulteration_svc import cleared_shift_set
 from services.wax_rules import readiness_from_snapshot
 
 
@@ -38,6 +39,7 @@ def snapshot(shift_no: str) -> dict[str, Any]:
                 "SELECT * FROM label_seal WHERE fill_no=? ORDER BY id DESC LIMIT 1",
                 (fill["fill_no"],),
             ).fetchone()
+        cleared = shift_no in cleared_shift_set(conn)
     snap = {
         "shift_no": shift_no,
         "hive": dict(hive) if hive else None,
@@ -46,6 +48,7 @@ def snapshot(shift_no: str) -> dict[str, Any]:
         "extract": dict(extract) if extract else None,
         "moisture": dict(moisture) if moisture else None,
         "adulteration": dict(adul) if adul else None,
+        "adulteration_cleared": cleared,
         "fill": dict(fill) if fill else None,
         "label": dict(label) if label else None,
     }
@@ -56,6 +59,7 @@ def snapshot(shift_no: str) -> dict[str, Any]:
 def triage() -> dict[str, Any]:
     hints: list[dict[str, str]] = []
     with connect() as conn:
+        cleared = cleared_shift_set(conn)
         for row in conn.execute("SELECT * FROM hive_registry WHERE status='草稿'").fetchall():
             hints.append({"kind": "蜂群草稿", "ref": row["hive_no"], "text": "草稿蜂群禁开采蜜班次、禁开水分折射"})
         for row in conn.execute("SELECT * FROM hive_registry WHERE status='休蜂'").fetchall():
@@ -66,10 +70,21 @@ def triage() -> dict[str, Any]:
             hints.append({"kind": "未抽", "ref": row["shift_no"], "text": "巢脾未抽禁摇蜜落桶"})
         for row in conn.execute("SELECT * FROM moisture_refract WHERE status='未测'").fetchall():
             hints.append({"kind": "水分未测", "ref": row["shift_no"], "text": "水分未测禁掺假筛查"})
-        for row in conn.execute("SELECT * FROM adulteration_screen WHERE status IN ('未清','可疑')").fetchall():
+        # 只按每班最新筛查结论挂阻断，避免旧单洗白新结论。
+        for row in conn.execute(
+            "SELECT * FROM adulteration_screen WHERE status IN ('未清','可疑') "
+            "AND id IN (SELECT MAX(id) FROM adulteration_screen GROUP BY shift_no)"
+        ).fetchall():
             hints.append({"kind": "掺假未清", "ref": row["shift_no"], "text": "掺假未清禁立灌装批"})
         for row in conn.execute("SELECT * FROM adulteration_screen WHERE status='退蜜'").fetchall():
             hints.append({"kind": "退蜜", "ref": row["shift_no"], "text": "退蜜判定禁封标签"})
+        # 最新结论“已清”却没捺账册：清键未入册，仍须挂出。
+        for row in conn.execute(
+            "SELECT * FROM adulteration_screen WHERE status='已清' "
+            "AND id IN (SELECT MAX(id) FROM adulteration_screen GROUP BY shift_no)"
+        ).fetchall():
+            if str(row["shift_no"]) not in cleared:
+                hints.append({"kind": "掺假清键未捺账", "ref": row["shift_no"], "text": "掺假已清未捺账册，禁立灌装批"})
         for row in conn.execute("SELECT * FROM fill_batch WHERE status='已出库'").fetchall():
             hints.append({"kind": "已出库", "ref": row["fill_no"], "text": "已出库灌装禁回退待灌"})
         for row in conn.execute("SELECT * FROM label_seal WHERE status='草稿'").fetchall():

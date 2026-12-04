@@ -2,15 +2,73 @@
 """蜂巢脾蜜检台 · 灌装批（养蜂主链，非渥堆/色牢度/冷链同骨）。"""
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
-from db import audit, connect, now_iso
+from db import audit, audit_detail, atomic_write, connect, now_iso
+from services.adulteration_svc import cleared_shift_set, fill_gate
+
+
+def _gate_screen(conn, shift_no: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT * FROM adulteration_screen WHERE shift_no=? ORDER BY id DESC LIMIT 1",
+        (shift_no,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def gate_banner(shift_no: str, conn=None) -> dict[str, Any]:
+    """灌装条上的拦阻码：灌装列表逐行读它，不臆造绿标。"""
+    own = conn is None
+    if own:
+        conn = connect()
+    try:
+        screen = _gate_screen(conn, shift_no)
+        cleared = shift_no in cleared_shift_set(conn)
+        ok, msg = fill_gate_for(shift_no, conn)
+    finally:
+        if own:
+            conn.close()
+    code = "可立灌装" if ok else "掺假未清"
+    if not ok and screen and str(screen.get("status")) == "已清" and not cleared:
+        code = "清键未捺账"
+    if not ok and screen and str(screen.get("status")) == "退蜜":
+        code = "掺假退蜜"
+    return {
+        "shift_no": shift_no,
+        "code": code,
+        "ok": ok,
+        "detail": msg,
+        "adulteration_status": screen.get("status") if screen else None,
+        "adulteration_flag": screen.get("flag") if screen else None,
+        "cleared": cleared,
+    }
+
+
+def fill_gate_for(shift_no: str, conn) -> tuple[bool, str]:
+    """灌装门（带库内校验）：账册已清 + 最新筛查为已清 + 三项齐套。"""
+    ok, msg = fill_gate(shift_no, conn)
+    if not ok:
+        return ok, msg
+    comb = conn.execute(
+        "SELECT status FROM comb_sample WHERE shift_no=? ORDER BY id DESC LIMIT 1", (shift_no,)
+    ).fetchone()
+    moisture = conn.execute(
+        "SELECT status FROM moisture_refract WHERE shift_no=? ORDER BY id DESC LIMIT 1", (shift_no,)
+    ).fetchone()
+    if not comb or comb["status"] != "已抽":
+        return False, "巢脾未抽禁立灌装批"
+    if not moisture or moisture["status"] != "已测":
+        return False, "水分未测禁立灌装批"
+    return True, msg
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
+    """灌装列表：每行带 gate 拦阻码，掺假未清的旧脏行不会被读成可放行。"""
     with connect() as conn:
         rows = conn.execute("SELECT * FROM fill_batch ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-    return [dict(r) for r in rows]
+        banners = [gate_banner(str(r["shift_no"]), conn) for r in rows]
+    return [{**dict(r), "gate": b} for r, b in zip(rows, banners)]
 
 
 def get_item(item_id: int) -> dict[str, Any] | None:
@@ -33,6 +91,8 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     if data.get("status") in (None, ""):
         raise ValueError("status不能为空")
     data["liters"] = float(data["liters"])
+    shift_no = str(data["shift_no"]).strip()
+    fill_no = str(data["fill_no"]).strip()
 
     data["created_at"] = now_iso()
     data["updated_at"] = now_iso()
@@ -41,13 +101,32 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     cols = ['fill_no', 'shift_no', 'liters', 'status', 'note', 'actor', 'created_at', 'updated_at']
     values = [data.get(c) for c in cols]
     ph = ", ".join("?" for _ in cols)
-    with connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO fill_batch (" + ", ".join(cols) + ") VALUES (" + ph + ")",
-            values,
-        )
-        conn.commit()
-        item_id = int(cur.lastrowid)
+    try:
+        with atomic_write() as conn:
+            # 门禁与占槽在同一立即事务里：两名灌装员同刻立批只容一人穿门。
+            ok, msg = fill_gate_for(shift_no, conn)
+            if not ok:
+                raise ValueError(msg)
+            existing = conn.execute(
+                "SELECT fill_no FROM fill_batch WHERE shift_no=? ORDER BY id LIMIT 1", (shift_no,)
+            ).fetchone()
+            if existing:
+                raise ValueError(f"该班次已有正式灌装批 {existing['fill_no']}，禁叠双份")
+            conn.execute(
+                "INSERT INTO fill_claim(shift_no, fill_no, actor, created_at) VALUES (?,?,?,?)",
+                (shift_no, fill_no, actor or "system", now_iso()),
+            )
+            cur = conn.execute(
+                "INSERT INTO fill_batch (" + ", ".join(cols) + ") VALUES (" + ph + ")",
+                values,
+            )
+            item_id = int(cur.lastrowid)
+    except sqlite3.IntegrityError as e:
+        audit_detail(f"同刻立批撞槽 {shift_no} / {fill_no}", actor or "system")
+        raise ValueError(f"同刻立批撞槽：{shift_no} 已有正式灌装批，禁叠双份") from e
+    except ValueError as e:
+        audit_detail(f"拒立灌装批 {shift_no} / {fill_no}：{e}", actor or "system")
+        raise
     audit("fill_batch", item_id, "create", "灌装批写入", actor)
     item = get_item(item_id)
     if not item:
@@ -117,6 +196,7 @@ def harvest_snapshot(shift_no: str) -> dict[str, Any]:
         label = None
         if fill:
             label = conn.execute("SELECT * FROM label_seal WHERE fill_no=? ORDER BY id DESC LIMIT 1", (fill["fill_no"],)).fetchone()
+        cleared = shift_no in cleared_shift_set(conn)
     return {
         "shift_no": shift_no,
         "hive": dict(hive) if hive else None,
@@ -125,6 +205,7 @@ def harvest_snapshot(shift_no: str) -> dict[str, Any]:
         "extract": dict(extract) if extract else None,
         "moisture": dict(moisture) if moisture else None,
         "adulteration": dict(adul) if adul else None,
+        "adulteration_cleared": cleared,
         "fill": dict(fill) if fill else None,
         "label": dict(label) if label else None,
     }

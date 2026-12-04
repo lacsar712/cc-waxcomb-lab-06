@@ -27,6 +27,7 @@ def seed_data() -> None:
             ("SH-江岸04", "HV-江岸04", 41.0, "采蜜中"),
             ("SH-松岗05", "HV-松岗05", 40.5, "待开"),
             ("SH-茶花03", "HV-茶花03", 39.0, "待开"),
+            ("SH-勐腊-04", "HV-梅林01", 41.5, "已收工"),
         ]
         for sno, hno, tb, st in shifts:
             conn.execute(
@@ -61,9 +62,35 @@ def seed_data() -> None:
             "INSERT INTO adulteration_screen(screen_no, shift_no, flag, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
             ("AD-01", "SH-梅林01", "无异常", "已清", "seed", "seed", ts, ts),
         )
+        # 已清样例同步捺进已清账册；无印的“已清”只留作假绿样例。
+        conn.execute(
+            "INSERT INTO adulteration_clear_ledger(shift_no, screen_no, actor, created_at) VALUES (?,?,?,?)",
+            ("SH-梅林01", "AD-01", "seed", ts),
+        )
         conn.execute(
             "INSERT INTO adulteration_screen(screen_no, shift_no, flag, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
             ("AD-02", "SH-江岸04", "待查", "未清", "seed", "seed", ts, ts),
+        )
+        # SH-勐腊-04 现场：掺假仍可疑，灌装批已被偷立 —— 本切口要拦的正是这一行。
+        conn.execute(
+            "INSERT INTO comb_sample(sample_no, shift_no, cells_pct, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+            ("CB-勐腊04", "SH-勐腊-04", 88.0, "已抽", "seed", "seed", ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO extract_batch(extract_no, shift_no, kg, gap_hours, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            ("EX-勐腊04", "SH-勐腊-04", 120.0, 90.0, "已落桶", "seed", "seed", ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO moisture_refract(refract_no, shift_no, brix, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+            ("MR-勐腊04", "SH-勐腊-04", 18.4, "已测", "seed", "seed", ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO adulteration_screen(screen_no, shift_no, flag, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+            ("AD-勐腊04", "SH-勐腊-04", "糖浆掺入", "可疑", "灌装屏仍标可疑", "seed", ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO fill_batch(fill_no, shift_no, liters, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+            ("FL-勐腊04", "SH-勐腊-04", 500.0, "待灌", "掺假未清偷立样例", "seed", ts, ts),
         )
         conn.execute(
             "INSERT INTO fill_batch(fill_no, shift_no, liters, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",

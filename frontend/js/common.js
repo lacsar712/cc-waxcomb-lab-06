@@ -79,10 +79,21 @@ window.WX = {
   },
   renderTable(el, rows, prefer) {
     if (!el) return;
-    if (!rows || !rows.length) { el.innerHTML = "<p class=\"muted\">暂无数据</p>"; return; }
+    if (!rows || rows.length < 1) { el.innerHTML = "<p class=\"muted\">暂无数据</p>"; return; }
     const keys = prefer && prefer.length ? [...new Set([...prefer, ...Object.keys(rows[0])])] : Object.keys(rows[0]);
+    const cell = (r, k) => {
+      const v = r[k];
+      if (v && typeof v === "object") {
+        if (k === "gate") {
+          const cls = v.ok ? "ok" : "warn";
+          return `<span class="chip ${cls}">${v.code}</span><span class="muted"> ${v.detail || ""}</span>`;
+        }
+        return `<span class="mono">${JSON.stringify(v)}</span>`;
+      }
+      return `${v ?? ""}`;
+    };
     el.innerHTML = "<table><thead><tr>" + keys.map(k => `<th>${k}</th>`).join("") + "</tr></thead><tbody>" +
-      rows.map(r => "<tr>" + keys.map(k => `<td>${r[k] ?? ""}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
+      rows.map(r => "<tr>" + keys.map(k => `<td>${cell(r, k)}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
   },
   flash(msg, err) {
     const bar = document.getElementById("flash-bar");

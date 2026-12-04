@@ -52,6 +52,7 @@ def readiness_from_snapshot(snap: dict[str, Any]) -> dict[str, Any]:
         _st(comb) == "已抽",
         _st(moisture) == "已测",
         _st(adul) in ("已清", "退蜜"),
+        cleared=bool(snap.get("adulteration_cleared")),
     )
     checks.append({"code": "fill", "title": "可否灌装", "ok": fill_ok, "detail": fill_msg})
 

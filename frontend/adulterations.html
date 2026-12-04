@@ -32,16 +32,19 @@
     <section class="card">
       <h2>工序汇总</h2>
       <pre id="summary-box" class="mono"></pre>
+      <h3>已清账册（只读）</h3>
+      <div id="ledger-box" class="muted">加载中…</div>
       <p class="muted">主链：蜂群册 → 采蜜班次 → 巢脾抽检 → 摇蜜落桶 → 水分折射 → 掺假筛查 → 灌装批 → 标签封存</p>
     </section>
     <section class="card">
       <h2>班次联读</h2>
       <div class="row">
-        <label>采蜜班次号<input id="cross-shift" placeholder="例如 SH-梅林01" /></label>
+        <label>采蜜班次号<input id="cross-shift" placeholder="例如 SH-勐腊-04" /></label>
         <button type="button" id="btn-cross">联读</button>
       </div>
       <pre id="cross-out" class="mono"></pre>
       <div id="readiness-box" class="muted" style="margin-top:10px"></div>
+      <div id="detail-box" class="muted" style="margin-top:10px">掺假详情对清档…</div>
     </section>
     <section class="card">
       <h2>阻断队列（只读）</h2>
